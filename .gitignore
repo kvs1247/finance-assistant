@@ -1,0 +1,22 @@
+# Ignore virtual environments
+ai_env/
+*.env
+
+# Ignore Python cache
+__pycache__/
+*.pyc
+
+# Ignore Streamlit cache
+.streamlit/
+
+# Ignore model files and large outputs
+*.bin
+*.csv
+*.xlsx
+*.pdf
+*.log
+*.db
+
+# Ignore OS junk
+.DS_Store
+Thumbs.db
