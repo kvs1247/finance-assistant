@@ -33,7 +33,20 @@ from dotenv import load_dotenv
 load_dotenv()
 openai_client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 openai_api_key= OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-
+#Print the llm out put in a readable format. 
+def pretty_print_llm_result(row, rec):
+    print("\n" + "="*70)
+    print(f"LLM Score for: {row.get('Symbol', '')} - {row.get('Name','')}")
+    print("-" * 70)
+    print(f"Price        : ₹{row.get('Price', 'N/A')}")
+    print(f"Market Cap   : ₹{row.get('Market Cap (Cr)', 'N/A')} Cr")
+    print(f"PE Ratio     : {row.get('PE Ratio', 'N/A')}")
+    print(f"LLM GPT Score: {rec.get('GPT Score', 'N/A')}")
+    print(f"Sentiment    : {rec.get('Sentiment Score', 'N/A')}")
+    print(f"Final Score  : {rec.get('Final Score', 'N/A')}")
+    print(f"Recommendation: {rec.get('Recommendation','')}")
+    print(f"Justification : {rec.get('Justification','')}")
+    print("="*70)
 #--- Session State Initialization ---#
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
@@ -59,7 +72,7 @@ st.title("📊 Finance Portfolio AI Assistant")
 
 # --- Sidebar Navigation ---
 st.sidebar.title("Navigation")
-page = st.sidebar.radio("Go to", ["Home", "Portfolio", "PESTEL Analysis", "Global Indices", "Penny Stocks"])
+page = st.sidebar.radio("Go to", ["Home", "Portfolio", "PESTEL Analysis", "Global Indices", "Stock Screener & Recommendations"])
 
 # --- Home Page ---
 if page == "Home":
@@ -423,7 +436,8 @@ elif page == "Global Indices":
         # --- AI Insight ---
         portfolio_sectors = st.session_state.get("portfolio_sectors", ["Pharma", "IT", "Infra"])
         if st.button("Generate AI Insight"):
-            openai_api_key = st.secrets["OPENAI_API_KEY"]
+            #openai_api_key = st.secrets["OPENAI_API_KEY"]
+            
             with st.spinner("Generating AI-powered insight..."):
                 try:
                     insight = generate_insight(
@@ -434,79 +448,84 @@ elif page == "Global Indices":
                     st.warning(f"AI insight generation failed: {e}")
     else:
         st.warning("Constituent list for this index is not available yet.")
-elif page == "Penny Stocks":
-    st.header("Penny Stock Screener & Recommendations")
+elif page == "Stock Screener & Recommendations":
+    st.header("Stock Screener & Recommendations")
 
-    st.markdown("""
-    Find fundamentally and technically screened NSE penny stocks with growth potential, 
-    AI-based scoring, and sentiment. 
-    *Criteria*: Price < ₹20, growth, volume, sector, technicals, news.
+    st.markdown(""" Analyse and discover fundamentally solid, liquid NSE stocks based on your own investment budget and transparent analytics.
+    *Criteria*: Market cap ≥ ₹1,000 crore, positive revenues for 3 years (12 quarters), strict profitability & liquidity checks, AI-powered scoring, and more.
     """)
-    
-    # Load and run the penny stock screener
-    with st.spinner("Screening penny stocks...this may take 1–2 min if not cached"):
-        from Penny_stock_screener import get_penny_stocks
-        from Penny_final_recommender import compute_final_score
-        from nsetools import Nse
+    # Investment budget input
+    user_budget = st.number_input("Enter your total investment amount in INR", min_value=1000, max_value=1_00_000, value=10000, step=1000)
 
-        #openai_api_key = openai_client #st.secrets["OPENAI_API_KEY"]  # Make sure your API key is in .streamlit/secrets.toml
-        nse = Nse()
-        codes = nse.get_stock_codes()
-        print("Returned type:", type(codes))
-        print("Sample output:", str(codes)[:500])  # Show first 500 chars
+    if st.button("Recommend"):
+        # Load and run the  stock screener
+        with st.spinner("Screening NSE 500  stocks...this may take 1–2 min if not cached"):
+            from Penny_stock_screener import get_penny_stocks
+            from Penny_final_recommender import compute_final_score
+            from nsetools import Nse
+            '''
+            nse = Nse()
+            codes = nse.get_stock_codes()
+            #codes = list(nse.get_stock_codes().keys())[1:501] # pick the top 500 stocks 
+            '''
+            #symbol_list = codes
+            import pandas as pd
+            nifty500_df = pd.read_csv("nifty_500.csv")
+            symbol_col = [col for col in nifty500_df.columns if "Symbol" in col][0]
+            symbol_list = list(nifty500_df[symbol_col].unique())
+            #print("Returned type:", type(codes))
+            #print("Sample output:", str(codes)[:500])  # Show first 500 chars
+            print("Symbols being screened:")
+            print(symbol_list)
+            print("Total symbols:", len(symbol_list))
 
-        #nse = Nse()
-        #symbol_list = list(nse.get_stock_codes().keys())[1:100]  # Limit for fast demo; expand as needed
-        #codes = nse.get_stock_codes()
-        #if not codes or not isinstance(codes, dict) or len(codes) < 2:
-            #raise ValueError("Could not load NSE stock codes from nsetools. Please check your network connection or try again later.")
-        #symbol_list = list(codes.keys())[1:100]
-        price_filtered_symbols = []
-        # Limit for demo, or set a higher value for production runs
-        max_to_check = 500  # or whatever batch size our API budget allows
-        for i, symbol in enumerate(codes[:max_to_check]):
-            try:
-                ticker = yf.Ticker(symbol + ".NS")
-                price = ticker.info.get('currentPrice')
-                if price is not None and price < 20:
-                    price_filtered_symbols.append(symbol)
-                print(f"{symbol}: {price}")
-            except Exception as e:
-                print(f"Error with {symbol}: {e}")
-                continue
+            # Step 1: Run the screener
+            print(openai_api_key)
+            #df_candidates = get_penny_stocks(symbol_list, openai_api_key)
+            with st.spinner("Screening top NSE stocks..."):
+                df_candidates = get_penny_stocks(symbol_list, openai_api_key)
+                results = []
+            for i, row in df_candidates.iterrows():
+                rec = compute_final_score(row, openai_api_key, news=row.get('News Sentiment Text'))
+                pretty_print_llm_result(row, rec)
+                results.append({**row.to_dict(), **rec})
+            df_results = pd.DataFrame(results)
 
-        print("\nSymbols being screened (price < ₹20):")
-        print(price_filtered_symbols)
-        print("Total symbols (price < 20):", len(price_filtered_symbols))
-        #symbol_list = codes[0:100]
-        symbol_list = price_filtered_symbols
-        print("Symbols being screened:")
-        print(symbol_list)
-        print("Total symbols:", len(symbol_list))
+            # Step 2: AI scoring/recommendation
+            results = []
+            for i, row in df_candidates.iterrows():
+                rec = compute_final_score(row, openai_api_key, news=row.get('News Sentiment Text'))
+                pretty_print_llm_result(row, rec)
+                results.append({**row.to_dict(), **rec})
+            df_results = pd.DataFrame(results)
 
-        # Step 1: Run the screener
-        print(openai_api_key)
-        df_candidates = get_penny_stocks(symbol_list, openai_api_key)
-
-        # Step 2: AI scoring/recommendation
-        results = []
-        for i, row in df_candidates.iterrows():
-            rec = compute_final_score(row, openai_api_key, news=row.get('News Sentiment Text'))
-            results.append({**row.to_dict(), **rec})
-        df_results = pd.DataFrame(results)
-
-        # Display table with filtering
-        if not df_results.empty:
-            st.success(f"Found {len(df_results)} screened penny stocks.")
-            # Show top results with AI recommendation and justifications
-            st.dataframe(
-                df_results[['Symbol','Name','Price','Final Score','Recommendation','Justification']],
-                use_container_width=True
-            )
-            st.download_button(
-                "Download Results as CSV",
-                data=df_results.to_csv(index=False), 
-                file_name="penny_stock_screened.csv"
-            )
-        else:
-            st.info("No qualified penny stocks found with current filters. Try again later or adjust limits in Penny_config.py.")
+            # Display table with filtering
+            if not df_results.empty:
+                st.success(f"Found {len(df_results)} screened  stocks.")
+                df_results['Shares with Budget'] = (user_budget // df_results['Price']).astype(int)
+                # Show top results with AI recommendation and justifications
+                # Optionally, add more analytics from the backend (if you return these fields!)
+                display_cols = [
+                    'Symbol', 'Name', 'Price', 'Market Cap (Cr)',  # Always include core info
+                    # If added in backend, also include:
+                    # 'Net Sales (Last 12Q)', 'Net Profit (1Y)', 'Net Profit (2Q)', 'Net Profit (1Q)',
+                    # 'Volume (6mo)', 'Volume Value (6mo)', 'Volume (3mo)', 'Volume Value (3mo)',
+                    # 'Volume (1mo)', 'Volume (1wk)', 'Volume (today)', 
+                    'Shares with Budget', 'Final Score', 'Recommendation', 'Justification'
+                ]
+                st.success(f"Found {len(df_results)} screened stocks.")
+                st.dataframe(df_results[display_cols], use_container_width=True)
+                '''
+                st.dataframe(
+                    df_results[['Symbol','Name','Price','Final Score','Recommendation','Justification']],
+                    use_container_width=True
+                )'''
+                st.download_button(
+                    "Download Results as CSV",
+                    data=df_results.to_csv(index=False), 
+                    file_name="stock_screened.csv"
+                )
+            else:
+                st.info("No qualified penny stocks found with current filters. Try again later or adjust limits in Penny_config.py.")
+    else:
+        st.info("Enter your investment amount and press **Recommend** to get tailored suggestions.")

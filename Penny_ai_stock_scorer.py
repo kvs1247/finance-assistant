@@ -21,10 +21,11 @@ def analyze_sentiment_finbert(text):
     return dict(zip(labels, scores))
 
 def gpt_score_stock(row, openai_api_key):
-    openai.api_key = openai_api_key
+    openai_client = openai_api_key
+    #openai_client = openai.OpenAI(api_key=openai_api_key)
 
     prompt = f"""
-Evaluate the following penny stock and assign a score (0-100) for its growth potential in the next 12–18 months.
+Evaluate the following stock and assign a score (0-100) for its growth potential in the next 12–18 months.
 Consider fundamentals, technicals, sector, and sentiment.
 
 - Name: {row['Name']}
@@ -47,10 +48,16 @@ Reason: <1-line justification>
 """
 
     try:
+        '''
         response = openai.ChatCompletion.create(
             model="gpt-3.5-turbo",
             messages=[{"role": "user", "content": prompt}]
+        )'''
+        response = openai_client.chat.completions.create(
+            model="gpt-3.5-turbo",
+            messages=[{"role": "user", "content": prompt}]
         )
+
         content = response.choices[0].message.content.strip()
         if "Score" in content:
             parts = content.split("Reason:")

@@ -128,6 +128,11 @@ def fetch_index_chart(ticker, days=5):
 import yfinance as yf
 import pandas as pd
 from openai import OpenAI
+from dotenv import load_dotenv
+import os
+load_dotenv()
+openai_client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+openai_api_key= OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 # --- Index Mapping ---
 index_map = {
@@ -213,7 +218,7 @@ def generate_insight(
 ):
     if openai_api_key is None:
         raise ValueError("OpenAI API key must be provided.")
-    openai_client = OpenAI(api_key=openai_api_key)
+    #openai_client = OpenAI(api_key=openai_api_key)
     context = (
         f"Top gainers: {top_gainers[['Ticker','% Change','Sector']].to_dict('records')}\n"
         f"Top losers: {top_losers[['Ticker','% Change','Sector']].to_dict('records')}\n"
@@ -225,6 +230,15 @@ def generate_insight(
     prompt += (
         "Generate a one-line insight on how global market movement may impact this portfolio."
     )
+    '''
+    response = openai_client.chat.completions.create(
+        model="gpt-3.5-turbo",
+        messages=[
+            {"role": "system", "content": "You are a financial analyst."},
+            {"role": "user", "content": prompt}
+        ]
+    )
+    '''
     response = openai_client.chat.completions.create(
         model="gpt-3.5-turbo",
         messages=[
